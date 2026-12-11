@@ -19,12 +19,6 @@
   }
 }
 
-@keyframes wave {
-  to {
-    background-position-x: -24px;
-  }
-}
-
 @keyframes slideUpBanner {
   from {
     transform: translateY(24px);
@@ -84,10 +78,6 @@
   animation-delay: 0.2s;
 }
 
-.hero-copy > .hero-enter:nth-child(4) {
-  animation-delay: 0.32s;
-}
-
 .fade-in-section {
   opacity: 0;
   transform: translateY(36px);
@@ -111,8 +101,7 @@
 
   .hero-enter,
   .fade-in-section,
-  .ticker-track,
-  .strum-icon {
+  .ticker-track {
     animation: none;
     transition: none;
     opacity: 1;

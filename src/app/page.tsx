@@ -8,13 +8,10 @@ export default function Home() {
       <main className="landing">
         <section className="hero">
           <div className="hero-copy">
-            <p className="eyebrow hero-enter">Generative ear training</p>
-            <h1 className="display-xl hero-enter">
-              Progressions that <em>surprise.</em>
-            </h1>
+            <h1 className="display-xl hero-enter">Harmony Cloud</h1>
             <p className="lede hero-enter">
               Pick your chords, set the tempo, sound, and key, and let our human-crafted algorithm write unending, musical
-              progressions. Your ears train on living harmony, never mechanical drills.
+              progressions. Your ears train on living harmony.
             </p>
             <div className="hero-actions hero-enter">
               <AppStoreBadge />
@@ -24,16 +21,12 @@ export default function Home() {
             </div>
           </div>
           <div className="note-anchor hero-stage" data-note-anchor="hero" />
-          <p className="strum-hint" aria-hidden="true">
-            <span className="strum-icon" />
-            Sweep the staff to strum
-          </p>
         </section>
 
         <div className="ticker" aria-hidden="true">
           <div className="ticker-track">
             {[...chords, ...chords].map((chord, i) => (
-              <span key={i}>{chord}</span>
+              <span key={i}>{chord.name}</span>
             ))}
           </div>
         </div>

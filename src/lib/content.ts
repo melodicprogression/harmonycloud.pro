@@ -64,17 +64,18 @@ export const testimonials = [
   },
 ];
 
-export const chords = [
-  "Cmaj9",
-  "A7♭13",
-  "Dm11",
-  "G13sus4",
-  "E♭maj7♯11",
-  "F♯ø7",
-  "B7♯9",
-  "Em(add9)",
-  "D♭6/9",
-  "A♭13",
-  "Gm(maj7)",
-  "C7alt",
+/** Ticker chords; `notes` voices each across the five staff strings as MIDI note numbers, bottom line first. */
+export const chords: { name: string; notes: [number, number, number, number, number] }[] = [
+  { name: "Cmaj9", notes: [48, 55, 59, 62, 64] },
+  { name: "A7♭13", notes: [45, 55, 59, 61, 65] },
+  { name: "Dm11", notes: [50, 55, 60, 65, 69] },
+  { name: "G13sus4", notes: [43, 53, 60, 64, 69] },
+  { name: "E♭maj7♯11", notes: [51, 58, 62, 67, 69] },
+  { name: "F♯ø7", notes: [42, 52, 57, 60, 64] },
+  { name: "B7♯9", notes: [47, 51, 57, 62, 66] },
+  { name: "Em(add9)", notes: [40, 47, 55, 66, 71] },
+  { name: "D♭6/9", notes: [49, 53, 58, 63, 68] },
+  { name: "A♭13", notes: [44, 54, 60, 65, 70] },
+  { name: "Gm(maj7)", notes: [43, 54, 58, 62, 67] },
+  { name: "C7alt", notes: [48, 52, 58, 63, 68] },
 ];

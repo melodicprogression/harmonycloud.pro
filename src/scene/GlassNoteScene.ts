@@ -29,6 +29,7 @@ import {
   glassFragment,
   noteVertex,
 } from "./shaders";
+import { StrumAudio } from "./StrumAudio";
 
 const NOTE_URL = "/models/note.bin";
 const NOTE_SIZE = { width: 2.9, height: 3.1 };
@@ -40,6 +41,7 @@ const FOV = 28;
 const STRING_RATIOS = [1, 1.189, 1.498, 1.782, 2.119];
 const FUNDAMENTAL_HZ = 0.55;
 const DAMPING = 0.42;
+const MAX_PLUCK = 0.42; // strongest pluck, as a fraction of line spacing
 const INTRO_SECONDS = 2.6;
 
 type AnchorName = "hero" | "statement" | "cta";
@@ -102,6 +104,19 @@ export async function loadNoteGeometry(url = NOTE_URL): Promise<BufferGeometry> 
   return geometry;
 }
 
+/** Blend weight per anchor by how centered it is, fading out as it leaves the screen; the nearest alone when none is on screen. */
+export function anchorWeights(rects: Pick<DOMRect, "top" | "bottom" | "height">[], viewportHeight: number) {
+  const offsets = rects.map((r) => ((r.top + r.height / 2 - viewportHeight / 2) / viewportHeight) ** 2);
+  const nearest = Math.min(...offsets);
+  const weights = rects.map((r, i) => {
+    const shown = Math.max(0, Math.min(r.bottom, viewportHeight) - Math.max(r.top, 0)) / Math.min(r.height, viewportHeight);
+    const fade = Math.min(1, shown / 0.1); // smoothstep over the last 10% of the anchor on screen
+    return fade * fade * (3 - 2 * fade) * Math.exp(-(offsets[i] - nearest) * 5);
+  });
+  if (!weights.some((w) => w > 0)) weights[offsets.indexOf(nearest)] = 1;
+  return weights;
+}
+
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 
@@ -129,6 +144,7 @@ export class GlassNoteScene {
   private readonly reveal = { value: -2 };
   private readonly anchors: { el: Element; name: AnchorName }[];
   private readonly resizeObserver: ResizeObserver;
+  private readonly audio: StrumAudio;
   private readonly start = performance.now();
   private readonly reducedMotion: boolean;
   private readonly maxQuality: number;
@@ -253,6 +269,7 @@ export class GlassNoteScene {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas);
     this.resize();
+    this.audio = new StrumAudio();
     window.addEventListener("pointermove", this.onPointerMove, { passive: true });
     this.raf = requestAnimationFrame(this.frame);
   }
@@ -261,6 +278,7 @@ export class GlassNoteScene {
     cancelAnimationFrame(this.raf);
     this.resizeObserver.disconnect();
     window.removeEventListener("pointermove", this.onPointerMove);
+    this.audio.dispose();
     this.note.geometry.dispose();
     this.glassMaterial.dispose();
     this.backMaterial.dispose();
@@ -310,19 +328,17 @@ export class GlassNoteScene {
     return (2 * CAMERA_DISTANCE * Math.tan(((FOV / 2) * Math.PI) / 180)) / this.css.height;
   }
 
-  /** Blends the poses of every anchor, weighted by how close each anchor is to the viewport center. */
+  /** Blends the poses of the on-screen anchors (see anchorWeights). */
   private targetPose(t: number): Pose {
     const k = this.worldPerCssPx();
-    const viewportCenter = window.innerHeight / 2;
     const pose: Pose = { x: 0, y: 0, rx: 0, ry: 0, rz: 0, scale: 0, strings: 0, glow: 0 };
     const rects = this.anchors.map(({ el }) => el.getBoundingClientRect());
-    const offsets = rects.map((r) => ((r.top + r.height / 2 - viewportCenter) / window.innerHeight) ** 2);
-    const nearest = Math.min(...offsets);
+    const weights = anchorWeights(rects, window.innerHeight);
     let total = 0;
     for (let i = 0; i < this.anchors.length; i++) {
       const rect = rects[i];
       const cy = rect.top + rect.height / 2;
-      const w = Math.exp(-(offsets[i] - nearest) * 5);
+      const w = weights[i];
       const style = ANCHOR_STYLE[this.anchors[i].name];
       pose.x += w * (rect.left + rect.width / 2 - this.css.width / 2) * k;
       pose.y += w * -(cy - this.css.height / 2) * k;
@@ -348,7 +364,8 @@ export class GlassNoteScene {
 
   private applyPose(t: number, dt: number) {
     const target = this.targetPose(t);
-    if (!this.pose) this.pose = target;
+    // A target over a viewport away has switched between off-screen anchors; easing there would sweep the note across the page.
+    if (!this.pose || Math.abs(target.y - this.pose.y) > this.worldPerCssPx() * this.css.height) this.pose = target;
     const a = 1 - Math.exp(-dt * (this.reducedMotion ? 20 : 7));
     for (const key of Object.keys(target) as (keyof Pose)[]) this.pose[key] += (target[key] - this.pose[key]) * a;
     const p = this.pose;
@@ -440,8 +457,10 @@ export class GlassNoteScene {
       if ((lastY - lineY) * (y - lineY) >= 0) continue;
       const crossX = lastX + ((x - lastX) * (lineY - lastY)) / (y - lastY);
       const speed = Math.hypot(x - lastX, y - lastY);
-      const amp = Math.min(0.42, 0.06 + speed / 220) * (y > lastY ? -1 : 1);
-      this.pluck(s, (crossX + this.staff.spacing) / span, amp, t);
+      const amp = Math.min(MAX_PLUCK, 0.06 + speed / 220) * (y > lastY ? -1 : 1);
+      const pos = (crossX + this.staff.spacing) / span;
+      this.pluck(s, pos, amp, t);
+      this.audio.pluck(s, pos, Math.abs(amp) / MAX_PLUCK, Math.sign(amp));
     }
   };
 
