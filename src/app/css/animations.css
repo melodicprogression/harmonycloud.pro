@@ -1,64 +1,49 @@
-/* ========================================
-   Keyframe Animations
-   ======================================== */
+/* Entrance and scroll-reveal motion */
 
-@keyframes gradient {
-  0% {
-    transform: translateY(-100px) translateZ(0px);
+@keyframes rise {
+  from {
     opacity: 0;
+    transform: translateY(26px);
+    filter: blur(10px);
   }
-  100% {
-    transform: translateY(-300px) translateZ(0px);
-    opacity: 0.4;
-  }
-}
-
-@keyframes spin {
-  0% {
-    opacity: 0;
-    transform: rotateY(60deg);
-  }
-  100% {
+  to {
     opacity: 1;
-    transform: rotateY(0deg);
+    transform: none;
+    filter: none;
   }
 }
 
-@keyframes slideDown {
-  0% {
-    transform: translateY(-60px);
-    opacity: 0;
-  }
-  100% {
-    transform: translateY(0);
-    opacity: 1;
+@keyframes ticker {
+  to {
+    transform: translateX(-50%);
   }
 }
 
-@keyframes slideUp {
-  0% {
-    transform: translateY(60px);
+@keyframes wave {
+  to {
+    background-position-x: -24px;
+  }
+}
+
+@keyframes slideUpBanner {
+  from {
+    transform: translateY(24px);
     opacity: 0;
   }
-  100% {
-    transform: translateY(0);
+  to {
+    transform: none;
     opacity: 1;
   }
 }
 
-@keyframes fadeInOpacity {
-  0% {
+@keyframes fadeOutBanner {
+  to {
+    transform: translateY(12px);
     opacity: 0;
-  }
-  100% {
-    opacity: 1;
   }
 }
 
 @keyframes spinLoader {
-  from {
-    transform: rotate(0deg);
-  }
   to {
     transform: rotate(360deg);
   }
@@ -71,58 +56,67 @@
 }
 
 @keyframes successPop {
-  0% {
-    transform: scale(0.8);
-  }
   50% {
     transform: scale(1.1);
-  }
-  100% {
-    transform: scale(1);
   }
 }
 
 @keyframes errorShake {
-  0%, 100% {
-    transform: translateX(0);
-  }
-  20% {
-    transform: translateX(-4px);
-  }
-  40% {
-    transform: translateX(4px);
-  }
+  20%,
   60% {
     transform: translateX(-4px);
   }
+  40%,
   80% {
     transform: translateX(4px);
   }
 }
 
-@keyframes gradientShift {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
+.hero-enter {
+  animation: rise 1.3s var(--ease-out) both;
 }
 
-/* ========================================
-   Scroll-triggered Fade In
-   ======================================== */
+.hero-copy > .hero-enter:nth-child(2) {
+  animation-delay: 0.08s;
+}
+
+.hero-copy > .hero-enter:nth-child(3) {
+  animation-delay: 0.2s;
+}
+
+.hero-copy > .hero-enter:nth-child(4) {
+  animation-delay: 0.32s;
+}
 
 .fade-in-section {
   opacity: 0;
-  transform: translateY(40px);
-  transition: opacity 0.6s ease-out 0.2s, transform 0.6s ease-out 0.3s;
+  transform: translateY(36px);
+  filter: blur(8px);
+  transition:
+    opacity 1s var(--ease-out),
+    transform 1.2s var(--ease-out),
+    filter 1s var(--ease-out);
 }
 
 .fade-in-section.is-visible {
   opacity: 1;
-  transform: translateY(0);
+  transform: none;
+  filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .hero-enter,
+  .fade-in-section,
+  .ticker-track,
+  .strum-icon {
+    animation: none;
+    transition: none;
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
 }

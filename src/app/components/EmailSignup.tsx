@@ -12,19 +12,10 @@ export function EmailSignup() {
   const [fading, setFading] = useState(false);
   const [canShow, setCanShow] = useState(false);
 
-  // On mobile, only show after scrolling past the App Store button
+  // Only show once the visitor has scrolled past the hero
   useEffect(() => {
-    const isMobile = window.matchMedia("(max-width: 800px)").matches;
-
-    if (!isMobile) {
-      setCanShow(true); // eslint-disable-line react-hooks/set-state-in-effect -- Required for SSR: checking window after hydration
-      return;
-    }
-
-    const SCROLL_THRESHOLD = 550;
-
     function handleScroll() {
-      setCanShow(window.scrollY >= SCROLL_THRESHOLD);
+      setCanShow(window.scrollY >= window.innerHeight * 0.9);
     }
 
     handleScroll(); // Check initial position
@@ -71,40 +62,36 @@ export function EmailSignup() {
 
   if (dismissed || !canShow) return null;
   return (
-    <div
-      className={`floating-banner ${fading ? "fading" : ""}`}
-      style={{
-        backdropFilter: "blur(12px) saturate(180%)",
-        WebkitBackdropFilter: "blur(12px) saturate(180%)",
-      }}
-    >
-      <div className="banner-content">
-        <div className="banner-text">
-          <span className="banner-title">
-            {status === "success" ? "Thanks for joining!" : "Join the Harmony Cloud Community"}
-          </span>
-          <span className="banner-subtitle">Thousands of musicians discovering harmony together.</span>
+    <div className="banner-dock">
+      <div className={`floating-banner ${fading ? "fading" : ""}`}>
+        <div className="banner-content">
+          <div className="banner-text">
+            <span className="banner-title">
+              {status === "success" ? "You’re on the list." : "Get Harmony Cloud Pro updates"}
+            </span>
+            <span className="banner-subtitle">Thousands of musicians sharpening their ears together.</span>
+          </div>
+          <form onSubmit={handleSubmit} className="banner-form">
+            <input
+              type="email"
+              value={email}
+              onChange={handleChange}
+              placeholder="Enter your email"
+              disabled={status === "loading" || status === "success"}
+              className="banner-input"
+              aria-label="Email address"
+              required
+            />
+            <SubmitButton status={status} disabled={!email.trim()} />
+          </form>
+          <button
+            className="banner-dismiss"
+            onClick={() => setDismissed(true)}
+            aria-label="Dismiss"
+          >
+            ✕
+          </button>
         </div>
-        <form onSubmit={handleSubmit} className="banner-form">
-          <input
-            type="email"
-            value={email}
-            onChange={handleChange}
-            placeholder="Enter your email"
-            disabled={status === "loading" || status === "success"}
-            className="banner-input"
-            aria-label="Email address"
-            required
-          />
-          <SubmitButton status={status} disabled={!email.trim()} />
-        </form>
-        <button
-          className="banner-dismiss"
-          onClick={() => setDismissed(true)}
-          aria-label="Dismiss"
-        >
-          ✕
-        </button>
       </div>
     </div>
   );

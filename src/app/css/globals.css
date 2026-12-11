@@ -1,20 +1,7 @@
-/* ========================================
-   Global Styles - Main Entry Point
-   ======================================== */
-
-/* Base styles & CSS variables */
 @import "./base.css";
-
-/* Keyframe animations */
 @import "./animations.css";
-
-/* Layout & background effects */
 @import "./layout.css";
-
-/* Components */
-@import "./components/button.css";
-@import "./components/card.css";
-@import "./components/header.css";
+@import "./components/glass.css";
 @import "./components/email-signup.css";
 @import "./components/submit-button.css";
-@import "./components/sections.css";
+@import "./components/legal.css";
