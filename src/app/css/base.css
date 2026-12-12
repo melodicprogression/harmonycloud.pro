@@ -1,62 +1,137 @@
-/* ========================================
-   Base Styles & CSS Variables
-   ======================================== */
+/* Tokens, reset, typography */
 
 :root {
-  --primary-contrast: #fff;
-  --secondary-contrast: #F3F3F3AA;
-  --background-gradient: linear-gradient(90deg, #244ea2, #447cbf);
-  --background: #244ea2;
-  --muted: rgba(0, 0, 0, 0.2);
-  --surface: #00000044;
-  --border: transparent;
-  --bottom-gradient: #305FAD;
-  --button: #0b151e;
+  --ink: #030306;
+  --text: #f4f2ff;
+  --text-dim: rgba(226, 223, 255, 0.66);
+  --text-faint: rgba(226, 223, 255, 0.42);
+  --line: rgba(255, 255, 255, 0.09);
+  --spectrum: linear-gradient(100deg, #7de3ff 0%, #7b8dff 36%, #a774ff 66%, #f27dff 100%);
+  --gutter: clamp(20px, 5vw, 72px);
+  --radius: 28px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --serif: var(--font-serif), "Iowan Old Style", "Times New Roman", serif;
+  --mono: var(--font-mono), ui-monospace, "SF Mono", Menlo, monospace;
 }
 
-.dark-theme {
-  --primary-contrast: #fff;
-  --secondary-contrast: #ffffff99;
-  --background-gradient: linear-gradient(180deg, #080808, #0b151e);
-  --background: #080808;
-  --muted: rgba(21, 39, 60, 0.6);
-  --surface: #112031;
-  --border: #ffffff20;
-  --bottom-gradient: #305FAD;
-  --button: linear-gradient(90deg, #ffca28, #f57c00);
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 * {
   margin: 0;
-  font-family: "SF Pro", ui-sans-serif, -apple-system, system-ui, BlinkMacSystemFont,
-    "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif,
-    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 }
 
 html {
-  background: var(--background);
+  background: var(--ink);
+  color-scheme: dark;
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  color: var(--primary-contrast);
-  background: var(--background-gradient);
   min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
+  background: var(--ink);
+  color: var(--text);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  color: inherit;
+}
+
+::selection {
+  background: rgba(140, 120, 255, 0.45);
+  color: #fff;
+}
+
+:focus-visible {
+  outline: 2px solid #8f8cff;
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.eyebrow {
+  display: inline-flex;
   align-items: center;
-  transition-property: opacity, transform, background;
-  transition-timing-function: ease-in-out;
-  transition-duration: 250ms;
+  gap: 14px;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--text-faint);
 }
 
-.page-transition {
-  opacity: 0;
-  filter: blur(3px);
+.eyebrow::before {
+  content: "";
+  width: 32px;
+  height: 1px;
+  background: var(--spectrum);
 }
 
-.underline {
-  color: var(--primary-contrast);
-  text-decoration: underline;
+.display-xl,
+.display-l,
+.statement-line {
+  font-family: var(--serif);
+  font-weight: 400;
+  text-wrap: balance;
 }
 
+.display-xl {
+  font-size: clamp(3.6rem, 8.2vw, 8.6rem);
+  line-height: 0.88;
+  letter-spacing: -0.035em;
+}
+
+.display-l {
+  font-size: clamp(2.6rem, 5.4vw, 5.25rem);
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+}
+
+.display-xl em,
+.display-l em,
+.statement-line em {
+  font-style: italic;
+  background: var(--spectrum);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  padding: 0 0.08em 0.06em 0;
+  margin-right: -0.08em;
+  filter: drop-shadow(0 0 28px rgba(140, 120, 255, 0.35));
+}
+
+.lede {
+  max-width: 33em;
+  font-size: clamp(1.05rem, 1.3vw, 1.22rem);
+  line-height: 1.6;
+  color: var(--text-dim);
+  text-wrap: pretty;
+}
+
+.text-link {
+  display: inline-flex;
+  gap: 8px;
+  font-size: 15px;
+  color: var(--text-dim);
+  text-decoration: none;
+  transition: color 0.25s;
+}
+
+.text-link:hover {
+  color: var(--text);
+}
