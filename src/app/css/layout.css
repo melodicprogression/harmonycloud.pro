@@ -1,15 +1,19 @@
 /* Page structure: stage, nav, sections, footer */
 
+.scene-track {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: clip;
+  pointer-events: none;
+}
+
 .scene-canvas {
-  position: fixed;
-  top: 0;
-  left: 0;
+  display: block;
   width: 100%;
   height: 100vh;
   height: 100lvh;
-  z-index: 0;
-  display: block;
-  pointer-events: none;
+  mask-image: linear-gradient(transparent, black 10%, black 90%, transparent);
 }
 
 /* Without WebGL, each stage shows the logo render instead. */

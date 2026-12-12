@@ -4,8 +4,8 @@ import { AppStoreBadge, EmailSignup, FadeIn, FeatureIcon, SceneCanvas, Spotlight
 export default function Home() {
   return (
     <>
-      <SceneCanvas />
       <main className="landing">
+        <SceneCanvas />
         <section className="hero">
           <div className="hero-copy">
             <h1 className="display-xl hero-enter">Harmony Cloud</h1>

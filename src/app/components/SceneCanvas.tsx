@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-/** Fixed full-viewport WebGL stage; falls back to the static logo when WebGL is unavailable. */
+/** One WebGL canvas shared by the landing page's note anchors. */
 export function SceneCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -37,5 +37,9 @@ export function SceneCanvas() {
     };
   }, []);
 
-  return <canvas ref={canvasRef} className="scene-canvas" aria-hidden="true" />;
+  return (
+    <div className="scene-track" aria-hidden="true">
+      <canvas ref={canvasRef} className="scene-canvas" />
+    </div>
+  );
 }

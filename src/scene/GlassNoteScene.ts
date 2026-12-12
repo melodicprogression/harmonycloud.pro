@@ -4,6 +4,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   HalfFloatType,
+  MathUtils,
   Mesh,
   NearestFilter,
   PerspectiveCamera,
@@ -44,24 +45,13 @@ const DAMPING = 0.42;
 const MAX_PLUCK = 0.42; // strongest pluck, as a fraction of line spacing
 const INTRO_SECONDS = 2.6;
 
-type AnchorName = "hero" | "statement" | "cta";
-
-const ANCHOR_STYLE: Record<AnchorName, { rx: number; ry: number; rz: number; strings: number; glow: number }> = {
+const ANCHOR_STYLE = {
   hero: { rx: 0.06, ry: -0.42, rz: 0, strings: 1, glow: 1 },
   statement: { rx: -0.06, ry: 0.42, rz: 0.04, strings: 0.85, glow: 1.15 },
   cta: { rx: 0.08, ry: -0.2, rz: 0, strings: 0.9, glow: 1 },
 };
 
-interface Pose {
-  x: number;
-  y: number;
-  rx: number;
-  ry: number;
-  rz: number;
-  scale: number;
-  strings: number;
-  glow: number;
-}
+type AnchorName = keyof typeof ANCHOR_STYLE;
 
 interface Pluck {
   pos: number;
@@ -104,19 +94,6 @@ export async function loadNoteGeometry(url = NOTE_URL): Promise<BufferGeometry> 
   return geometry;
 }
 
-/** Blend weight per anchor by how centered it is, fading out as it leaves the screen; the nearest alone when none is on screen. */
-export function anchorWeights(rects: Pick<DOMRect, "top" | "bottom" | "height">[], viewportHeight: number) {
-  const offsets = rects.map((r) => ((r.top + r.height / 2 - viewportHeight / 2) / viewportHeight) ** 2);
-  const nearest = Math.min(...offsets);
-  const weights = rects.map((r, i) => {
-    const shown = Math.max(0, Math.min(r.bottom, viewportHeight) - Math.max(r.top, 0)) / Math.min(r.height, viewportHeight);
-    const fade = Math.min(1, shown / 0.1); // smoothstep over the last 10% of the anchor on screen
-    return fade * fade * (3 - 2 * fade) * Math.exp(-(offsets[i] - nearest) * 5);
-  });
-  if (!weights.some((w) => w > 0)) weights[offsets.indexOf(nearest)] = 1;
-  return weights;
-}
-
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 
@@ -150,7 +127,6 @@ export class GlassNoteScene {
   private readonly maxQuality: number;
   private readonly bufferSize = new Vector2();
   private readonly scratch = new Vector3();
-  private pose: Pose | null = null;
   private pointer = { x: 0, y: 0, targetX: 0, targetY: 0, lastX: NaN, lastY: NaN };
   private staff = { centerY: 0, spacing: 0 }; // CSS px from canvas top
   private css = { width: 1, height: 1 };
@@ -158,8 +134,6 @@ export class GlassNoteScene {
   private qualityAcc = { time: 0, frames: 0 };
   private lastTime = 0;
   private renderTime = 0; // advances only on rendered frames so shader motion resumes where it stopped
-  private visible = true;
-  private renderedVisible = true; // whether the last rendered frame still showed the note
   private nextAutoPluck = 6;
   private raf = 0;
 
@@ -179,6 +153,7 @@ export class GlassNoteScene {
     this.renderer.setClearColor(0x000000, 1);
 
     this.camera.position.set(0, 0, CAMERA_DISTANCE);
+    this.camera.updateMatrixWorld();
 
     const triangle = new BufferGeometry();
     triangle.setAttribute("position", new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
@@ -328,69 +303,57 @@ export class GlassNoteScene {
     return (2 * CAMERA_DISTANCE * Math.tan(((FOV / 2) * Math.PI) / 180)) / this.css.height;
   }
 
-  /** Blends the poses of the on-screen anchors (see anchorWeights). */
-  private targetPose(t: number): Pose {
-    const k = this.worldPerCssPx();
-    const pose: Pose = { x: 0, y: 0, rx: 0, ry: 0, rz: 0, scale: 0, strings: 0, glow: 0 };
+  /** The browser scrolls the canvas with its anchor; switch anchors only at zero opacity. */
+  private applyPose(t: number) {
+    const { width, height } = this.css;
     const rects = this.anchors.map(({ el }) => el.getBoundingClientRect());
-    const weights = anchorWeights(rects, window.innerHeight);
-    let total = 0;
-    for (let i = 0; i < this.anchors.length; i++) {
-      const rect = rects[i];
-      const cy = rect.top + rect.height / 2;
-      const w = weights[i];
-      const style = ANCHOR_STYLE[this.anchors[i].name];
-      pose.x += w * (rect.left + rect.width / 2 - this.css.width / 2) * k;
-      pose.y += w * -(cy - this.css.height / 2) * k;
-      pose.scale += w * Math.min((rect.height * k) / NOTE_SIZE.height, (rect.width * k) / NOTE_SIZE.width);
-      pose.rx += w * style.rx;
-      pose.ry += w * style.ry;
-      pose.rz += w * style.rz;
-      pose.strings += w * style.strings;
-      pose.glow += w * style.glow;
-      total += w;
+    const offsets = rects.map((r) => r.top + r.height / 2 - height / 2);
+    const i = offsets.reduce((best, y, j) => (Math.abs(y) < Math.abs(offsets[best]) ? j : best), 0);
+    const offset = offsets[i];
+    const neighbor = offsets[offset < 0 ? i + 1 : i - 1];
+    const halfway = neighbor === undefined ? Infinity : Math.abs(neighbor - offset) / 2;
+    const progress = Math.abs(offset) / Math.min(halfway, height * 0.72);
+    const opacity = 1 - MathUtils.smoothstep(progress, 0.62, 1);
+    if (opacity === 0) {
+      this.canvas.style.opacity = "0";
+      this.staff.spacing = 0;
+      return;
     }
-    if (total > 0) for (const key of Object.keys(pose) as (keyof Pose)[]) pose[key] /= total;
-    else pose.scale = 1;
-    if (!this.reducedMotion) {
-      pose.ry += Math.sin(t * 0.37) * 0.17;
-      pose.rx += Math.sin(t * 0.29 + 1.3) * 0.05;
-      pose.y += Math.sin(t * 0.6) * 0.035 * pose.scale;
-    }
-    pose.ry += this.pointer.x * 0.24;
-    pose.rx -= this.pointer.y * 0.12;
-    return pose;
-  }
 
-  private applyPose(t: number, dt: number) {
-    const target = this.targetPose(t);
-    // A target over a viewport away has switched between off-screen anchors; easing there would sweep the note across the page.
-    if (!this.pose || Math.abs(target.y - this.pose.y) > this.worldPerCssPx() * this.css.height) this.pose = target;
-    const a = 1 - Math.exp(-dt * (this.reducedMotion ? 20 : 7));
-    for (const key of Object.keys(target) as (keyof Pose)[]) this.pose[key] += (target[key] - this.pose[key]) * a;
-    const p = this.pose;
-    this.note.position.set(p.x, p.y, 0);
-    this.note.rotation.set(p.rx, p.ry, p.rz);
-    this.note.scale.setScalar(p.scale);
+    const rect = rects[i];
+    const { name } = this.anchors[i];
+    const style = ANCHOR_STYLE[name];
+    // Leave room above the note for the highest string as each section enters from below.
+    const headroom = name === "hero" ? 0 : height * 0.07;
+    const trackTop = this.canvas.parentElement!.getBoundingClientRect().top;
+    this.canvas.style.transform = `translateY(${offset - trackTop - headroom}px)`;
+    this.canvas.style.opacity = String(opacity);
+
+    const recede = this.reducedMotion ? 0 : MathUtils.smoothstep(progress, 0.32, 1);
+    const k = this.worldPerCssPx();
+    const x = rect.left + rect.width / 2;
+    const pixelsPerUnit = Math.min(rect.height / NOTE_SIZE.height, rect.width / NOTE_SIZE.width) * (1 - 0.16 * recede);
+    const drift = this.reducedMotion ? 0 : Math.sin(t * 0.37) * 0.17;
+    this.note.position.set((x - width / 2) * k, -headroom * k, 0);
+    this.note.rotation.set(
+      style.rx - this.pointer.y * 0.12,
+      style.ry * (1 - recede) + drift + this.pointer.x * 0.24,
+      style.rz,
+    );
+    this.note.scale.setScalar(pixelsPerUnit * k);
     this.note.updateMatrixWorld();
 
     // The note head sits in the first space of a treble staff (F4); line spacing equals the head height.
-    const k = this.worldPerCssPx();
     const head = this.scratch.copy(HEAD_CENTER).applyMatrix4(this.note.matrixWorld).project(this.camera);
-    const headY = (1 - (head.y * 0.5 + 0.5)) * this.css.height;
-    this.staff.spacing = (HEAD_HEIGHT * p.scale) / k;
+    const headY = ((1 - head.y) * height) / 2;
+    this.staff.spacing = HEAD_HEIGHT * pixelsPerUnit;
     this.staff.centerY = headY - 1.5 * this.staff.spacing;
 
-    const center = this.scratch.set(0, 0, 0).applyMatrix4(this.note.matrixWorld).project(this.camera);
-    const notePx = (NOTE_SIZE.height * p.scale) / k;
-    this.visible = Math.abs(center.y * 0.5 * this.css.height) < this.css.height / 2 + 1.2 * notePx;
-    const ratio = this.bufferSize.y / this.css.height;
-    this.bgMaterial.uniforms.uGlow.value.set(
-      (center.x * 0.5 + 0.5) * this.bufferSize.x,
-      (center.y * 0.5 + 0.5) * this.bufferSize.y,
-      notePx * 0.95 * ratio,
-    );
-    this.bgMaterial.uniforms.uStaff.value.set((this.css.height - this.staff.centerY) * ratio, this.staff.spacing * ratio);
+    const ratio = this.bufferSize.y / height;
+    const radius = NOTE_SIZE.height * pixelsPerUnit * 0.95;
+    this.bgMaterial.uniforms.uGlow.value.set((x * this.bufferSize.x) / width, (height / 2 - headroom) * ratio, radius * ratio);
+    this.bgMaterial.uniforms.uStaff.value.set((height - this.staff.centerY) * ratio, this.staff.spacing * ratio);
+    return style;
   }
 
   private pluck(string: number, pos: number, amp: number, start: number) {
@@ -443,7 +406,7 @@ export class GlassNoteScene {
   private readonly onPointerMove = (event: PointerEvent) => {
     const rect = this.canvas.getBoundingClientRect();
     const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
+    const y = event.clientY;
     this.pointer.targetX = (x / this.css.width) * 2 - 1;
     this.pointer.targetY = (y / this.css.height) * 2 - 1;
     const { lastX, lastY } = this.pointer;
@@ -453,8 +416,8 @@ export class GlassNoteScene {
     const t = (performance.now() - this.start) / 1000;
     const span = this.css.width + 2 * this.staff.spacing;
     for (let s = 0; s < STRING_COUNT; s++) {
-      const lineY = this.staff.centerY - (s - 2) * this.staff.spacing;
-      if ((lastY - lineY) * (y - lineY) >= 0) continue;
+      const lineY = rect.top + this.staff.centerY - (s - 2) * this.staff.spacing;
+      if (lineY < rect.top || lineY > rect.bottom || (lastY - lineY) * (y - lineY) >= 0) continue;
       const crossX = lastX + ((x - lastX) * (lineY - lastY)) / (y - lastY);
       const speed = Math.hypot(x - lastX, y - lastY);
       const amp = Math.min(MAX_PLUCK, 0.06 + speed / 220) * (y > lastY ? -1 : 1);
@@ -469,23 +432,20 @@ export class GlassNoteScene {
     const t = (now - this.start) / 1000;
     const dt = Math.min(0.1, Math.max(0, t - this.lastTime));
     this.lastTime = t;
-    if (this.visible) this.adaptQuality(dt);
+    if (this.staff.spacing > 0) this.adaptQuality(dt);
 
     const follow = 1 - Math.exp(-dt * 3);
     this.pointer.x += (this.pointer.targetX - this.pointer.x) * follow;
     this.pointer.y += (this.pointer.targetY - this.pointer.y) * follow;
-    this.applyPose(t, dt);
+    const pose = this.applyPose(t);
     this.autoPluck(t);
+    if (!pose) return;
     this.updateStrings(t);
-    // Off-screen, the canvas keeps its last frame, rendered once with the note already out of view.
-    if (!this.visible && !this.renderedVisible && this.renderTime > 0) return;
-    this.renderedVisible = this.visible;
     this.renderTime += dt;
     const rt = this.renderTime;
 
     const intro = this.reducedMotion ? 1 : clamp01(t / INTRO_SECONDS);
     if (!this.reducedMotion) this.reveal.value = intro < 1 ? -1.75 + easeInOutCubic(intro) * 3.55 : 99;
-    const pose = this.pose!;
     const bg = this.bgMaterial.uniforms;
     bg.uTime.value = rt;
     bg.uStringGain.value = pose.strings * easeInOutCubic(clamp01((t - 0.2) / 1.4));
