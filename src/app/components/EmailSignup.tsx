@@ -12,15 +12,18 @@ export function EmailSignup() {
   const [fading, setFading] = useState(false);
   const [canShow, setCanShow] = useState(false);
 
-  // Only show once the visitor has scrolled past the hero
+  // Keep the whole statement clear, including when scrolling back up.
   useEffect(() => {
-    function handleScroll() {
-      setCanShow(window.scrollY >= window.innerHeight * 0.9);
-    }
-
-    handleScroll(); // Check initial position
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
+    const statement = document.querySelector(".statement");
+    if (!statement) return;
+    const update = () => setCanShow(statement.getBoundingClientRect().bottom <= 0);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
   }, []);
 
   useEffect(() => {

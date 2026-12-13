@@ -4,6 +4,7 @@ import { AppStoreBadge, EmailSignup, FadeIn, FeatureIcon, SceneCanvas, Spotlight
 export default function Home() {
   return (
     <>
+      <link rel="preload" href="/models/note.bin" as="fetch" crossOrigin="anonymous" fetchPriority="low" />
       <main className="landing">
         <SceneCanvas />
         <section className="hero">
@@ -41,9 +42,7 @@ export default function Home() {
               woven into <em>real music.</em>
             </p>
           </FadeIn>
-          <FadeIn delay={120}>
-            <p className="statement-caption">From I–IV–V to hundreds of chords.</p>
-          </FadeIn>
+          <p className="statement-caption">From I–IV–V to hundreds of chords.</p>
         </section>
 
         <section className="section" id="inside">

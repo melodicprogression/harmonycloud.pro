@@ -5,7 +5,7 @@ import "./css/globals.css";
 import { SiteFooter, SiteNav } from "./components";
 
 const sans = Geist({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
-const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap" });
+const mono = Geist_Mono({ preload: false, subsets: ["latin"], variable: "--font-mono", display: "swap" });
 const serif = Instrument_Serif({
   subsets: ["latin"],
   weight: "400",
