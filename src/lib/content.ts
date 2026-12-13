@@ -66,16 +66,17 @@ export const testimonials = [
 
 /** Ticker chords; `notes` voices each across the five staff strings as MIDI note numbers, bottom line first. */
 export const chords: { name: string; notes: [number, number, number, number, number] }[] = [
-  { name: "Cmaj9", notes: [48, 55, 59, 62, 64] },
-  { name: "A7♭13", notes: [45, 55, 59, 61, 65] },
-  { name: "Dm11", notes: [50, 55, 60, 65, 69] },
-  { name: "G13sus4", notes: [43, 53, 60, 64, 69] },
-  { name: "E♭maj7♯11", notes: [51, 58, 62, 67, 69] },
-  { name: "F♯ø7", notes: [42, 52, 57, 60, 64] },
-  { name: "B7♯9", notes: [47, 51, 57, 62, 66] },
-  { name: "Em(add9)", notes: [40, 47, 55, 66, 71] },
-  { name: "D♭6/9", notes: [49, 53, 58, 63, 68] },
-  { name: "A♭13", notes: [44, 54, 60, 65, 70] },
-  { name: "Gm(maj7)", notes: [43, 54, 58, 62, 67] },
-  { name: "C7alt", notes: [48, 52, 58, 63, 68] },
+  // F major. Keep a singing top line over the minor iv and the ii–V back home.
+  { name: "Fmaj9", notes: [41, 52, 57, 60, 67] },
+  { name: "Gm9", notes: [43, 53, 58, 62, 69] },
+  { name: "C7♭13", notes: [48, 52, 58, 60, 68] },
+  { name: "Fmaj9/A", notes: [45, 53, 60, 64, 67] },
+  { name: "B♭maj9", notes: [46, 57, 60, 62, 65] },
+  { name: "B♭m6/9", notes: [46, 55, 60, 61, 65] },
+  { name: "Am9", notes: [45, 55, 59, 60, 64] },
+  { name: "D7♭9", notes: [38, 54, 57, 60, 63] },
+  { name: "Gm9", notes: [43, 53, 57, 58, 62] },
+  { name: "C13sus4", notes: [36, 53, 57, 58, 62] },
+  { name: "C13", notes: [36, 52, 57, 58, 62] },
+  { name: "C7♭9", notes: [36, 55, 58, 61, 64] },
 ];

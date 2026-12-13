@@ -1,55 +1,93 @@
 import { chords } from "@/lib/content";
 
-const RING_SECONDS = 2; // time for a pluck to decay by 60 dB
-const STRUM_GAP_SECONDS = 0.6; // a pause this long, or a reversed sweep, moves on to the next chord
-// Browsers start audio only after a user gesture; hovering does not count.
+const STRUM_GAP_SECONDS = 0.75;
 const UNLOCK_EVENTS = ["click", "keydown"] as const;
 
-interface Voice {
-  source: AudioBufferSourceNode;
-  gain: GainNode;
+/** Rhodes-style pickup: the FM bite and the inharmonic tine decay before the rounded fundamental. */
+function playRhodes(context: BaseAudioContext, output: AudioNode, midi: number, velocity: number, position: number, at: number) {
+  const hz = 440 * 2 ** ((midi - 69) / 12);
+  const level = 0.05 + 0.105 * velocity;
+  const end = at + 4.6;
+  const body = new OscillatorNode(context, { frequency: hz });
+  const mod = new OscillatorNode(context, { frequency: hz * 1.002 });
+  const bite = new GainNode(context);
+  bite.gain.setValueAtTime(hz * (0.24 + velocity ** 2 * 0.85), at);
+  bite.gain.exponentialRampToValueAtTime(hz * 0.13, at + 0.72);
+  mod.connect(bite).connect(body.frequency);
+
+  // A slightly stretched octave sustains under the much shorter hammer attack.
+  const octave = new OscillatorNode(context, { frequency: hz * 2.003 });
+  const warmth = new GainNode(context);
+  warmth.gain.setValueAtTime(0.27, at);
+  warmth.gain.exponentialRampToValueAtTime(0.06, at + 1.6);
+  const tine = new OscillatorNode(context, { frequency: hz * 5.41 });
+  const bell = new GainNode(context);
+  bell.gain.setValueAtTime(0.028 + 0.16 * velocity ** 2, at);
+  bell.gain.exponentialRampToValueAtTime(0.0001, at + 0.8);
+  const amp = new GainNode(context);
+  amp.gain.setValueAtTime(0, at);
+  amp.gain.linearRampToValueAtTime(level, at + 0.012 - 0.008 * velocity);
+  amp.gain.exponentialRampToValueAtTime(level * 0.64, at + 0.33);
+  amp.gain.exponentialRampToValueAtTime(level * 0.2, at + 1.55);
+  amp.gain.exponentialRampToValueAtTime(0.0001, end);
+  const pedal = new GainNode(context);
+  body.connect(amp);
+  octave.connect(warmth).connect(amp);
+  tine.connect(bell).connect(amp);
+  amp.connect(pedal).connect(new StereoPannerNode(context, { pan: (position - 0.5) * 0.7 })).connect(output);
+  const oscillators = [body, mod, octave, tine];
+  for (const osc of oscillators) {
+    osc.start(at);
+    osc.stop(end);
+  }
+  return (now: number) => {
+    if (now >= end) return;
+    pedal.gain.setTargetAtTime(0, now, 0.024);
+    for (const osc of oscillators) osc.stop(Math.min(end, now + 0.14));
+  };
 }
 
-/** Karplus-Strong pluck of a MIDI note, plus the playback rate that tunes its integer delay line exactly. */
-export function pluckSamples(midi: number, sampleRate: number) {
-  const frequency = 440 * 2 ** ((midi - 69) / 12);
-  const period = Math.round(sampleRate / frequency - 0.5); // the two-point average adds half a sample of delay
-  const samples = new Float32Array(Math.round(sampleRate * RING_SECONDS));
-  let smoothed = 0;
-  let mean = 0;
-  for (let i = 0; i <= period; i++) {
-    smoothed += (Math.random() * 2 - 1 - smoothed) * 0.5;
-    samples[i] = smoothed;
-    mean += smoothed / (period + 1);
-  }
-  let peak = 0;
-  for (let i = 0; i <= period; i++) {
-    samples[i] -= mean;
-    peak = Math.max(peak, Math.abs(samples[i]));
-  }
-  for (let i = 0; i <= period; i++) samples[i] /= peak;
-  const loss = 0.5 * 10 ** ((-3 * (period + 0.5)) / (sampleRate * RING_SECONDS));
-  for (let i = period + 1; i < samples.length; i++) samples[i] = loss * (samples[i - period] + samples[i - period - 1]);
-  return { samples, playbackRate: (frequency * (period + 0.5)) / sampleRate };
-}
-
-/** Two seconds of decaying stereo noise, used as a reverb impulse response. */
-function impulseResponse(context: BaseAudioContext) {
-  const length = Math.round(context.sampleRate * 2);
-  const buffer = context.createBuffer(2, length, context.sampleRate);
+/** One stereo plate per audio context. Leave the first 24 ms dry and let the highs decay first. */
+function createPlate(context: BaseAudioContext) {
+  const rate = context.sampleRate;
+  const impulse = context.createBuffer(2, Math.ceil(rate * 2.8), rate);
+  const start = Math.round(rate * 0.024);
+  const decay = Math.exp(-6.91 / (rate * 2.6));
+  const damping = 1 - Math.exp(-2 * Math.PI * 3000 / rate);
   for (let channel = 0; channel < 2; channel++) {
-    const data = buffer.getChannelData(channel);
-    for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 4;
+    const data = impulse.getChannelData(channel);
+    let low = 0;
+    let gain = 1;
+    for (let i = start; i < data.length; i++) {
+      const noise = Math.random() * 2 - 1;
+      low += damping * (noise - low);
+      const attack = Math.min(1, (i - start) / (rate * 0.035));
+      data[i] = (low + (noise - low) * gain * gain) * gain * attack;
+      gain *= decay;
+    }
   }
-  return buffer;
+  return new ConvolverNode(context, { buffer: impulse });
 }
 
-/** Plucked-string audio that strums the ticker chords; sound starts after the visitor's first click or key press. */
+function createOutput(context: BaseAudioContext) {
+  const output = new GainNode(context, { gain: 0.85 });
+  const pan = new StereoPannerNode(context);
+  const tremolo = new OscillatorNode(context, { frequency: 3.2 });
+  tremolo.connect(new GainNode(context, { gain: 0.14 })).connect(pan.pan);
+  tremolo.start();
+  const limiter = new DynamicsCompressorNode(context, { threshold: -12, knee: 6, ratio: 8, attack: 0.004, release: 0.24 });
+  output.connect(pan).connect(limiter);
+  // Keep the bass out of the long tail, so the next chord still has a clear root.
+  const send = new BiquadFilterNode(context, { type: "highpass", frequency: 175, Q: -3 });
+  pan.connect(send).connect(createPlate(context)).connect(new GainNode(context, { gain: 0.7 })).connect(limiter);
+  limiter.connect(context.destination);
+  return output;
+}
+
 export class StrumAudio {
   private context: AudioContext | null = null;
   private output: GainNode | null = null;
-  private readonly tones = new Map<number, { buffer: AudioBuffer; playbackRate: number }>();
-  private readonly voices: (Voice | undefined)[] = [];
+  private readonly damp: Array<(now: number) => void> = [];
   private chord = -1;
   private direction = 0;
   private lastPluck = -Infinity;
@@ -63,55 +101,27 @@ export class StrumAudio {
     void this.context?.close();
   }
 
-  /** Plucks a string (0 = bottom staff line); a pause or a reversed sweep moves on to the next chord. */
+  /** Each staff line plays one voice. Reversing direction or pausing advances the harmony. */
   pluck(string: number, position: number, velocity: number, direction: number) {
     const { context, output } = this;
     if (!context || !output || context.state !== "running") return;
     const now = context.currentTime;
     if (direction !== this.direction || now - this.lastPluck > STRUM_GAP_SECONDS) {
       this.chord = (this.chord + 1) % chords.length;
+      // Lift the pedal on chord changes, even after a partial sweep.
+      this.damp.forEach((release) => release(now));
+      this.damp.length = 0;
     }
     this.direction = direction;
     this.lastPluck = now;
-
-    const { buffer, playbackRate } = this.tone(context, chords[this.chord].notes[string]);
-    const source = new AudioBufferSourceNode(context, { buffer, playbackRate });
-    const gain = new GainNode(context, { gain: 0.08 + 0.22 * velocity });
-    source.connect(gain).connect(new StereoPannerNode(context, { pan: (position * 2 - 1) * 0.6 })).connect(output);
-    source.start(now);
-
-    // Each string sounds one note at a time, so a new pluck damps the previous one.
-    const previous = this.voices[string];
-    if (previous) {
-      previous.gain.gain.setTargetAtTime(0, now, 0.015);
-      previous.source.stop(now + 0.1);
-    }
-    this.voices[string] = { source, gain };
-  }
-
-  private tone(context: AudioContext, midi: number) {
-    let tone = this.tones.get(midi);
-    if (!tone) {
-      const { samples, playbackRate } = pluckSamples(midi, context.sampleRate);
-      const buffer = context.createBuffer(1, samples.length, context.sampleRate);
-      buffer.copyToChannel(samples, 0);
-      tone = { buffer, playbackRate };
-      this.tones.set(midi, tone);
-    }
-    return tone;
+    this.damp[string]?.(now);
+    this.damp[string] = playRhodes(context, output, chords[this.chord].notes[string], velocity, position, now);
   }
 
   private readonly unlock = () => {
     if (!this.context) {
-      const context = new AudioContext();
-      const output = new GainNode(context, { gain: 0.7 });
-      const limiter = new DynamicsCompressorNode(context, { threshold: -12, knee: 6, ratio: 12, attack: 0.003, release: 0.25 });
-      const reverb = new ConvolverNode(context, { buffer: impulseResponse(context) });
-      output.connect(limiter);
-      output.connect(reverb).connect(new GainNode(context, { gain: 0.3 })).connect(limiter);
-      limiter.connect(context.destination);
-      this.context = context;
-      this.output = output;
+      this.context = new AudioContext();
+      this.output = createOutput(this.context);
     }
     if (this.context.state !== "running") void this.context.resume();
   };
