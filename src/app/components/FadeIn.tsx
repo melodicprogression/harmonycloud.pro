@@ -6,12 +6,14 @@ interface FadeInProps {
   children: ReactNode;
   className?: string;
   threshold?: number;
+  delay?: number;
 }
 
 export function FadeIn({
   children,
   className = "",
-  threshold = 0.1
+  threshold = 0.1,
+  delay = 0,
 }: FadeInProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [isVisible, setIsVisible] = useState(false);
@@ -38,6 +40,7 @@ export function FadeIn({
     <div
       ref={ref}
       className={`fade-in-section ${isVisible ? "is-visible" : ""} ${className}`}
+      style={delay ? { transitionDelay: `${delay}ms` } : undefined}
     >
       {children}
     </div>

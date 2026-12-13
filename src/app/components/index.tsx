@@ -1,6 +1,9 @@
-export { Arrow } from "./Arrow";
+export { AppStoreBadge } from "./AppStoreBadge";
 export { EmailSignup } from "./EmailSignup";
 export { FadeIn } from "./FadeIn";
+export { FeatureIcon } from "./FeatureIcon";
+export { SceneCanvas } from "./SceneCanvas";
+export { SiteFooter } from "./SiteFooter";
+export { SiteNav } from "./SiteNav";
+export { Spotlight } from "./Spotlight";
 export { SubmitButton } from "./SubmitButton";
-export { Header } from "./Header";
-export { Logo } from "./Logo";

@@ -6,14 +6,16 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "bake:note": "node scripts/bake-note.mjs"
   },
   "dependencies": {
     "@fillout/react": "^1.1.2",
     "firebase-admin": "^13.6.0",
     "next": "^16.0.7",
     "react": "^18",
-    "react-dom": "^18"
+    "react-dom": "^18",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.3",
@@ -22,6 +24,7 @@
     "@types/node": "^20",
     "@types/react": "^18",
     "@types/react-dom": "^18",
+    "@types/three": "^0.187.0",
     "eslint": "^9",
     "eslint-config-next": "^16.0.7",
     "eslint-plugin-react": "^7.37.5",
