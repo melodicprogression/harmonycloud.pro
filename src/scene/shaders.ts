@@ -160,6 +160,11 @@ export const backFaceFragment = /* glsl */ `
 
 export const glassFragment = /* glsl */ `
   ${common}
+  // Pixel-footprint prefilter width (1 = one pixel). Larger is cleaner but dims thin glints.
+  uniform float uFootprintScale;
+  uniform int uSpectralSamples;
+  // Upper bound on backdrop blur, so a discontinuity in the refracted ray can't pull in the whole mip chain.
+  #define MAX_BG_BLUR_PX 48.0
   uniform mat4 projectionMatrix;
   uniform sampler2D uBackTex;
   uniform sampler2D uBgTex;
@@ -175,6 +180,7 @@ export const glassFragment = /* glsl */ `
   uniform float uBgDepth;
   uniform float uReveal;
   uniform float uEnvGain;
+  uniform mat4 uBgProjection;   // unjittered projection: the backdrop texture is laid out on the unjittered grid
 
   varying vec3 vViewPos;
   varying vec3 vViewNormal;
@@ -188,45 +194,71 @@ export const glassFragment = /* glsl */ `
   }
 
   // Rectangular softbox seen along direction dir (gnomonic projection onto the light plane).
-  float softbox(vec3 dir, vec3 axis, vec2 halfSize, float soft) {
+  // foot is the angular half-width of the pixel's ray cone. The box is convolved with it (grown, and
+  // dimmed to keep its energy) so a light thinner than a pixel's footprint can't alias into sparkles.
+  float softbox(vec3 dir, float foot, vec3 axis, vec2 halfSize, float soft) {
     float d = dot(dir, axis);
     if (d <= 0.0) return 0.0;
     vec3 right = normalize(cross(abs(axis.y) > 0.95 ? vec3(0, 0, 1) : vec3(0, 1, 0), axis));
     vec3 up = cross(axis, right);
     vec2 p = vec2(dot(dir, right), dot(dir, up)) / d;
-    vec2 q = abs(p) - halfSize;
+    vec2 size = halfSize + foot;
+    vec2 q = abs(p) - size;
     float box = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
-    float falloff = 1.0 - 0.35 * dot(p / halfSize, p / halfSize);
-    return (1.0 - smoothstep(-soft, soft, box)) * max(falloff, 0.4);
+    float falloff = 1.0 - 0.35 * dot(p / size, p / size);
+    float energy = (halfSize.x * halfSize.y) / (size.x * size.y);
+    float edge = soft + foot;
+    return (1.0 - smoothstep(-edge, edge, box)) * max(falloff, 0.4) * energy;
   }
 
   // Analytic HDR studio: key softbox, cyan and magenta strip lights, violet floor bar, deep-blue back panel.
-  vec3 envLight(vec3 dir) {
+  vec3 envLight(vec3 dir, float foot) {
     float c = cos(uEnvRotation), s = sin(uEnvRotation);
     dir = vec3(c * dir.x + s * dir.z, dir.y, -s * dir.x + c * dir.z);
     vec3 col = vec3(0.004, 0.005, 0.016) * smoothstep(-0.4, 1.0, dir.y);
-    col += softbox(dir, normalize(vec3(-0.5, 0.78, 0.5)), vec2(0.34, 0.19), 0.05) * vec3(9.0, 10.5, 13.0);
-    col += softbox(dir, normalize(vec3(-0.78, 0.12, -0.62)), vec2(0.14, 1.1), 0.1) * vec3(0.3, 3.8, 6.5);
-    col += softbox(dir, normalize(vec3(0.78, 0.05, -0.62)), vec2(0.14, 1.1), 0.1) * vec3(5.0, 0.6, 6.5);
-    col += softbox(dir, normalize(vec3(-1.0, 0.1, 0.1)), vec2(0.2, 0.9), 0.15) * vec3(0.15, 1.6, 2.8);
-    col += softbox(dir, normalize(vec3(1.0, -0.1, 0.05)), vec2(0.2, 0.9), 0.15) * vec3(2.2, 0.3, 2.8);
-    col += softbox(dir, normalize(vec3(-0.35, -0.75, 0.6)), vec2(0.75, 0.3), 0.25) * vec3(1.5, 0.3, 3.2);
-    col += softbox(dir, normalize(vec3(-0.75, 0.3, 0.6)), vec2(0.4, 0.5), 0.3) * vec3(0.15, 1.2, 2.4);
-    col += softbox(dir, normalize(vec3(0.62, 0.5, 0.6)), vec2(0.04, 0.38), 0.03) * vec3(3.0, 3.6, 7.0);
-    col += softbox(dir, normalize(vec3(0.0, 0.25, -1.0)), vec2(0.9, 0.55), 0.4) * vec3(0.03, 0.04, 0.2);
+    col += softbox(dir, foot, normalize(vec3(-0.5, 0.78, 0.5)), vec2(0.34, 0.19), 0.05) * vec3(9.0, 10.5, 13.0);
+    col += softbox(dir, foot, normalize(vec3(-0.78, 0.12, -0.62)), vec2(0.14, 1.1), 0.1) * vec3(0.3, 3.8, 6.5);
+    col += softbox(dir, foot, normalize(vec3(0.78, 0.05, -0.62)), vec2(0.14, 1.1), 0.1) * vec3(5.0, 0.6, 6.5);
+    col += softbox(dir, foot, normalize(vec3(-1.0, 0.1, 0.1)), vec2(0.2, 0.9), 0.15) * vec3(0.15, 1.6, 2.8);
+    col += softbox(dir, foot, normalize(vec3(1.0, -0.1, 0.05)), vec2(0.2, 0.9), 0.15) * vec3(2.2, 0.3, 2.8);
+    col += softbox(dir, foot, normalize(vec3(-0.35, -0.75, 0.6)), vec2(0.75, 0.3), 0.25) * vec3(1.5, 0.3, 3.2);
+    col += softbox(dir, foot, normalize(vec3(-0.75, 0.3, 0.6)), vec2(0.4, 0.5), 0.3) * vec3(0.15, 1.2, 2.4);
+    col += softbox(dir, foot, normalize(vec3(0.62, 0.5, 0.6)), vec2(0.04, 0.38), 0.03) * vec3(3.0, 3.6, 7.0);
+    col += softbox(dir, foot, normalize(vec3(0.0, 0.25, -1.0)), vec2(0.9, 0.55), 0.4) * vec3(0.03, 0.04, 0.2);
     return col * uEnvGain;
   }
 
+  // Where a ray leaving the glass meets the backdrop plane, as backdrop-texture uv (unjittered projection).
+  vec2 backdropUv(vec3 origin, vec3 dir) {
+    vec3 hit = origin + dir * ((-uBgDepth - origin.z) / min(dir.z, -1e-3));
+    vec4 c = uBgProjection * vec4(hit, 1.0);
+    return c.xy / c.w * 0.5 + 0.5;
+  }
+
+  // Screen-space uv gradients, clamped so a discontinuity can't pull in the whole mip chain.
+  void clampedGrad(vec2 uv, out vec2 gx, out vec2 gy) {
+    gx = dFdx(uv); gy = dFdy(uv);
+    float maxLen = MAX_BG_BLUR_PX / uResolution.y;
+    float len = max(length(gx), length(gy));
+    if (len > maxLen) { gx *= maxLen / len; gy *= maxLen / len; }
+  }
+
   // What a ray leaving the glass sees: the backdrop plane behind the note, plus the studio.
-  vec3 sceneRadiance(vec3 origin, vec3 dir) {
-    vec3 col = envLight(toWorld(dir)) * 0.3;
+  // The backdrop is mip-filtered over the pixel's footprint (gx, gy) so the thin staff strings,
+  // squeezed by refraction, blur instead of breaking into dots.
+  vec3 sceneRadiance(vec3 origin, vec3 dir, float foot, vec2 gx, vec2 gy) {
+    vec3 col = envLight(toWorld(dir), foot) * 0.3;
     if (dir.z < -1e-3) {
-      vec3 hit = origin + dir * ((-uBgDepth - origin.z) / dir.z);
-      vec2 uv = viewToUv(hit);
+      vec2 uv = backdropUv(origin, dir);
       vec2 edge = smoothstep(vec2(0.0), vec2(0.04), uv) * smoothstep(vec2(1.0), vec2(0.96), uv);
-      col += texture2D(uBgTex, clamp(uv, 0.0, 1.0)).rgb * edge.x * edge.y;
+      col += textureGrad(uBgTex, clamp(uv, 0.0, 1.0), gx, gy).rgb * edge.x * edge.y;
     }
     return col;
+  }
+
+  // Angular half-width of a pixel's cone around unit direction d.
+  float footprint(vec3 d) {
+    return min(uFootprintScale * 0.5 * (length(dFdx(d)) + length(dFdy(d))), 1.5);
   }
 
   // Bilinear back-face sample (normal, depth) that ignores empty texels; a = 0 where there is no back face.
@@ -284,7 +316,8 @@ export const glassFragment = /* glsl */ `
   }
 
   void main() {
-    if (vObjPos.y > uReveal) discard;
+    // Reveal clipping is applied at the end: derivatives below need the whole 2x2 quad alive.
+    bool hidden = vObjPos.y > uReveal;
 
     vec3 N = normalize(vViewNormal);
     vec3 V = normalize(-vViewPos);
@@ -322,32 +355,49 @@ export const glassFragment = /* glsl */ `
     vec4 exitSample = backSample(viewToUv(vViewPos + T * path));
     vec3 Nb = exitSample.a > 0.0 ? exitSample.xyz : normalize(lastInside.xyz);
 
+    // Pixel footprints, measured on the center wavelength in uniform control flow and shared by all
+    // spectral samples: the reflected ray, the ray bounced off the back face, the ray leaving it.
+    vec3 R = reflect(I, N);
+    vec3 innerDir = reflect(T, -Nb);
+    vec3 exitPos = vViewPos + T * path;
+    float cosB = dot(T, -Nb);
+    float kC = 1.0 - uIor * uIor * (1.0 - cosB * cosB);   // > 0: the ray escapes, <= 0: internal reflection
+    vec3 T2 = refract(T, -Nb, uIor);
+    float footR = footprint(R);
+    float footInner = footprint(innerDir);
+    float footT = footprint(kC > 0.0 ? T2 : innerDir);
+    vec2 gxR, gyR, gxT, gyT;
+    clampedGrad(backdropUv(vViewPos, R), gxR, gyR);
+    clampedGrad(backdropUv(exitPos, kC > 0.0 ? T2 : vec3(0.0, 0.0, -1.0)), gxT, gyT);
+    // Total internal reflection fades in over about one pixel instead of flipping per pixel.
+    float tirRamp = max(fwidth(kC), 1e-3);
+
     // Thin-film thickness drifts like an oil slick over the surface.
     float film = noise3(vObjPos * 1.6 + vec3(0.0, uTime * 0.05, uTime * 0.03));
     film = mix(film, noise3(vObjPos * 3.7 - vec3(uTime * 0.04)), 0.35);
     float filmNm = mix(uFilmRange.x, uFilmRange.y, film);
 
-    vec3 R = reflect(I, N);
-    vec3 reflected = sceneRadiance(vViewPos, R);
+    vec3 reflected = sceneRadiance(vViewPos, R, footR, gxR, gyR);
     vec3 absorb = exp(-uAbsorption * path);
 
     vec3 color = vec3(0.0), weightSum = vec3(0.0);
-    for (int k = 0; k < SPECTRAL_SAMPLES; k++) {
-      float lambda = mix(400.0, 700.0, (float(k) + 0.5) / float(SPECTRAL_SAMPLES));
+    for (int k = 0; k < uSpectralSamples; k++) {
+      float lambda = mix(400.0, 700.0, (float(k) + 0.5) / float(uSpectralSamples));
       vec3 w = spectralWeight(lambda);
       float n = iorAt(lambda);
       float Fr = mix(fresnelSchlick(cosI, 1.0, n), thinFilm(cosI, lambda, filmNm), uFilmStrength);
 
       vec3 t1 = refract(I, N, 1.0 / n);
-      vec3 exitPos = vViewPos + t1 * path;
-      vec3 t2 = refract(t1, -Nb, n);
-      vec3 inner = envLight(toWorld(reflect(t1, -Nb)));
-      vec3 transmitted;
-      if (dot(t2, t2) < 1e-4) {
-        transmitted = inner * 0.8;
-      } else {
+      vec3 exitK = vViewPos + t1 * path;
+      float cb = dot(t1, -Nb);
+      float kk = 1.0 - n * n * (1.0 - cb * cb);
+      vec3 inner = envLight(toWorld(reflect(t1, -Nb)), footInner);
+      vec3 transmitted = inner * 0.8;
+      float escape = smoothstep(0.0, tirRamp, kk);
+      if (escape > 0.0) {
+        vec3 t2 = refract(t1, -Nb, n);
         float Fb = fresnelSchlick(clamp(dot(t2, Nb), 0.0, 1.0), 1.0, n);
-        transmitted = sceneRadiance(exitPos, t2) * (1.0 - Fb) + inner * Fb;
+        transmitted = mix(transmitted, sceneRadiance(exitK, t2, footT, gxT, gyT) * (1.0 - Fb) + inner * Fb, escape);
       }
       color += w * (reflected * Fr + transmitted * absorb * (1.0 - Fr));
       weightSum += w;
@@ -358,6 +408,7 @@ export const glassFragment = /* glsl */ `
     float band = exp(-pow((uReveal - vObjPos.y) / 0.05, 2.0));
     color += brand(0.5 + 0.5 * vObjPos.x) * band * 6.0;
 
+    if (hidden) discard;
     gl_FragColor = vec4(color, 1.0);
   }
 `;

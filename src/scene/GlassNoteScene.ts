@@ -4,6 +4,8 @@ import {
   BufferAttribute,
   BufferGeometry,
   HalfFloatType,
+  LinearMipmapLinearFilter,
+  Matrix4,
   MathUtils,
   Mesh,
   NearestFilter,
@@ -31,6 +33,7 @@ import {
   noteVertex,
 } from "./shaders";
 import { StrumAudio } from "./StrumAudio";
+import { JITTER, MOTION_TARGET_OPTIONS, TemporalResolvePass, createMotionMaterial } from "./TemporalResolve";
 
 const NOTE_URL = "/models/note.bin";
 const NOTE_SIZE = { width: 2.9, height: 3.1 };
@@ -44,6 +47,16 @@ const FUNDAMENTAL_HZ = 0.55;
 const DAMPING = 0.42;
 const MAX_PLUCK = 0.42; // strongest pluck, as a fraction of line spacing
 const INTRO_SECONDS = 2.6;
+
+// Reduce dispersion work before sacrificing Retina resolution. Narrower light footprints
+// retain the small specular highlights; temporal AA still handles isolated bright samples.
+const QUALITY = [
+  { scale: 1, samples: 12, footprint: 0.32 },
+  { scale: 1, samples: 8, footprint: 0.42 },
+  { scale: 0.85, samples: 8, footprint: 0.55 },
+  { scale: 0.7, samples: 6, footprint: 0.75 },
+  { scale: 0.55, samples: 5, footprint: 1 },
+];
 
 const ANCHOR_STYLE = {
   hero: { rx: 0.06, ry: -0.42, rz: 0, strings: 1, glow: 1 },
@@ -103,13 +116,27 @@ export class GlassNoteScene {
   private readonly mainScene = new Scene();
   private readonly bgScene = new Scene();
   private readonly note: Mesh;
-  private readonly bgTarget = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
+  // Mipmapped so the glass can filter the backdrop over each pixel's refracted footprint.
+  private readonly bgTarget = new WebGLRenderTarget(1, 1, {
+    type: HalfFloatType,
+    depthBuffer: false,
+    generateMipmaps: true,
+    minFilter: LinearMipmapLinearFilter,
+  });
+  private readonly bgProjection = new Matrix4();
   private readonly backTarget = new WebGLRenderTarget(1, 1, {
     type: HalfFloatType,
     minFilter: NearestFilter,
     magFilter: NearestFilter,
   });
   private readonly composer: EffectComposer;
+  private readonly motionTarget = new WebGLRenderTarget(1, 1, MOTION_TARGET_OPTIONS);
+  private readonly motionMaterial: ShaderMaterial;
+  private readonly taa: TemporalResolvePass;
+  private readonly currMVP = new Matrix4();
+  private readonly prevMVP = new Matrix4();
+  private frameIndex = 0;
+  private renderedLastFrame = false;
   private readonly bloom: UnrealBloomPass;
   private readonly finish: ShaderPass;
   private readonly bgMaterial: ShaderMaterial;
@@ -124,14 +151,16 @@ export class GlassNoteScene {
   private readonly audio: StrumAudio;
   private readonly start = performance.now();
   private readonly reducedMotion: boolean;
-  private readonly maxQuality: number;
   private readonly bufferSize = new Vector2();
   private readonly scratch = new Vector3();
   private pointer = { x: 0, y: 0, targetX: 0, targetY: 0, lastX: NaN, lastY: NaN };
   private staff = { centerY: 0, spacing: 0 }; // CSS px from canvas top
   private css = { width: 1, height: 1 };
-  private quality: number;
-  private qualityAcc = { time: 0, frames: 0 };
+  private tier = 0;
+  private slowTime = 0;
+  private fastTime = 0;
+  private upgradeDelay = 1.5;
+  private sinceUpgrade = Infinity;
   private lastTime = 0;
   private renderTime = 0; // advances only on rendered frames so shader motion resumes where it stopped
   private nextAutoPluck = 6;
@@ -143,9 +172,6 @@ export class GlassNoteScene {
     options: GlassNoteSceneOptions,
   ) {
     this.reducedMotion = options.reducedMotion;
-    const coarse = window.matchMedia("(pointer: coarse)").matches;
-    this.maxQuality = coarse ? 0.8 : 1;
-    this.quality = this.maxQuality;
 
     this.renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "high-performance" });
     this.renderer.toneMapping = ACESFilmicToneMapping;
@@ -182,8 +208,9 @@ export class GlassNoteScene {
     this.glassMaterial = new ShaderMaterial({
       vertexShader: noteVertex,
       fragmentShader: glassFragment,
-      defines: { SPECTRAL_SAMPLES: coarse ? 5 : 8 },
       uniforms: {
+        uSpectralSamples: { value: QUALITY[this.tier].samples },
+        uFootprintScale: { value: QUALITY[this.tier].footprint },
         uBackTex: { value: this.backTarget.texture },
         uBgTex: { value: this.bgTarget.texture },
         uResolution: { value: new Vector2() },
@@ -198,6 +225,7 @@ export class GlassNoteScene {
         uBgDepth: { value: CAMERA_DISTANCE + 2.5 },
         uReveal: this.reveal,
         uEnvGain: { value: 1 },
+        uBgProjection: { value: this.bgProjection },
       },
     });
     this.backMaterial = new ShaderMaterial({
@@ -206,14 +234,15 @@ export class GlassNoteScene {
       side: BackSide,
       uniforms: { uReveal: this.reveal },
     });
+    this.motionMaterial = createMotionMaterial(this.reveal);
     this.note = new Mesh(geometry, this.glassMaterial);
     this.mainScene.add(this.note);
 
-    this.composer = new EffectComposer(
-      this.renderer,
-      new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }),
-    );
+    // No MSAA: temporal AA resolves the note's edges and its shading, and costs less than 4x MSAA did.
+    this.composer = new EffectComposer(this.renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType }));
     this.composer.addPass(new RenderPass(this.mainScene, this.camera));
+    this.taa = new TemporalResolvePass(this.motionTarget);
+    this.composer.addPass(this.taa);
     this.bloom = new UnrealBloomPass(new Vector2(1, 1), 0.55, 0.4, 1.05);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
@@ -246,13 +275,15 @@ export class GlassNoteScene {
     this.resize();
     this.audio = new StrumAudio();
     window.addEventListener("pointermove", this.onPointerMove, { passive: true });
-    this.raf = requestAnimationFrame(this.frame);
+    window.addEventListener("scroll", this.requestFrame, { passive: true });
+    this.requestFrame();
   }
 
   dispose() {
     cancelAnimationFrame(this.raf);
     this.resizeObserver.disconnect();
     window.removeEventListener("pointermove", this.onPointerMove);
+    window.removeEventListener("scroll", this.requestFrame);
     this.audio.dispose();
     this.note.geometry.dispose();
     this.glassMaterial.dispose();
@@ -260,6 +291,11 @@ export class GlassNoteScene {
     this.bgMaterial.dispose();
     this.bgTarget.dispose();
     this.backTarget.dispose();
+    this.motionTarget.dispose();
+    this.motionMaterial.dispose();
+    this.taa.dispose();
+    this.bloom.dispose();
+    this.finish.dispose();
     this.composer.dispose();
     this.renderer.dispose();
   }
@@ -267,36 +303,57 @@ export class GlassNoteScene {
   private resize() {
     this.css.width = Math.max(1, this.canvas.clientWidth);
     this.css.height = Math.max(1, this.canvas.clientHeight);
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2) * this.quality;
+    // Bound allocation for the full-size HDR, motion and history targets on large displays.
+    const maxRatio = Math.sqrt(8_000_000 / (this.css.width * this.css.height));
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2, maxRatio) * QUALITY[this.tier].scale;
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(this.css.width, this.css.height, false);
     this.renderer.getDrawingBufferSize(this.bufferSize);
     const { x: w, y: h } = this.bufferSize;
     this.bgTarget.setSize(w, h);
     this.backTarget.setSize(w, h);
+    this.motionTarget.setSize(w, h);
     this.composer.setPixelRatio(pixelRatio);
     this.composer.setSize(this.css.width, this.css.height);
     this.camera.aspect = this.css.width / this.css.height;
+    this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
+    this.bgProjection.copy(this.camera.projectionMatrix);
     this.bgMaterial.uniforms.uResolution.value.set(w, h);
     this.bgMaterial.uniforms.uDpr.value = pixelRatio;
     this.glassMaterial.uniforms.uResolution.value.set(w, h);
     this.finish.uniforms.uResolution.value.set(w, h);
+    this.renderedLastFrame = false;
+    this.requestFrame();
   }
 
   private adaptQuality(dt: number) {
-    if (dt > 0.25) return;
-    this.qualityAcc.time += dt;
-    this.qualityAcc.frames++;
-    if (this.qualityAcc.frames < 50) return;
-    const average = this.qualityAcc.time / this.qualityAcc.frames;
-    this.qualityAcc = { time: 0, frames: 0 };
-    const next =
-      average > 1 / 40 ? Math.max(0.5, this.quality - 0.15) : average < 1 / 57 ? Math.min(this.maxQuality, this.quality + 0.05) : this.quality;
-    if (next !== this.quality) {
-      this.quality = next;
-      this.resize();
+    // Count only consecutive rendered time, not startup, tab suspension or offscreen gaps.
+    if (!this.renderedLastFrame || dt <= 0 || dt > 0.25) {
+      this.slowTime = this.fastTime = 0;
+      return;
     }
+    this.sinceUpgrade += dt;
+    // Leaky counters: one stalled frame shouldn't lower quality, nor one missed vsync
+    // prevent recovery. Leave a dead band between 40 and 52 fps.
+    const elapsed = Math.min(dt, 0.05);
+    this.slowTime = Math.max(0, this.slowTime + (dt > 1 / 40 ? elapsed : -elapsed));
+    this.fastTime = Math.max(0, this.fastTime + (dt < 1 / 52 ? elapsed : -2 * elapsed));
+    const previous = QUALITY[this.tier];
+    if (this.slowTime >= 1 && this.tier < QUALITY.length - 1) {
+      // Back off a failed promotion rather than bouncing between two resolutions.
+      this.upgradeDelay = this.sinceUpgrade < 3 ? Math.min(24, this.upgradeDelay * 2) : 1.5;
+      this.tier++;
+    } else if (this.fastTime >= this.upgradeDelay && this.tier > 0) {
+      this.sinceUpgrade = 0;
+      this.tier--;
+    } else return;
+
+    this.fastTime = this.slowTime = 0;
+    const next = QUALITY[this.tier];
+    this.glassMaterial.uniforms.uSpectralSamples.value = next.samples;
+    this.glassMaterial.uniforms.uFootprintScale.value = next.footprint;
+    if (next.scale !== previous.scale) this.resize();
   }
 
   private worldPerCssPx() {
@@ -427,19 +484,29 @@ export class GlassNoteScene {
     }
   };
 
+  // Once the canvas fades out, sleep until scroll or resize can bring it back.
+  private readonly requestFrame = () => {
+    if (!this.raf) this.raf = requestAnimationFrame(this.frame);
+  };
+
   private readonly frame = (now: number) => {
-    this.raf = requestAnimationFrame(this.frame);
+    this.raf = 0;
     const t = (now - this.start) / 1000;
-    const dt = Math.min(0.1, Math.max(0, t - this.lastTime));
+    const elapsed = t - this.lastTime;
+    const dt = Math.min(0.1, Math.max(0, elapsed));
     this.lastTime = t;
-    if (this.staff.spacing > 0) this.adaptQuality(dt);
+    if (t > INTRO_SECONDS) this.adaptQuality(elapsed);
 
     const follow = 1 - Math.exp(-dt * 3);
     this.pointer.x += (this.pointer.targetX - this.pointer.x) * follow;
     this.pointer.y += (this.pointer.targetY - this.pointer.y) * follow;
     const pose = this.applyPose(t);
+    if (!pose) {
+      this.renderedLastFrame = false;
+      return;
+    }
+    this.requestFrame();
     this.autoPluck(t);
-    if (!pose) return;
     this.updateStrings(t);
     this.renderTime += dt;
     const rt = this.renderTime;
@@ -448,25 +515,51 @@ export class GlassNoteScene {
     if (!this.reducedMotion) this.reveal.value = intro < 1 ? -1.75 + easeInOutCubic(intro) * 3.55 : 99;
     const bg = this.bgMaterial.uniforms;
     bg.uTime.value = rt;
-    bg.uStringGain.value = pose.strings * easeInOutCubic(clamp01((t - 0.2) / 1.4));
-    bg.uGlowGain.value = pose.glow * easeInOutCubic(clamp01(t / 2.2));
+    bg.uStringGain.value = pose.strings * (this.reducedMotion ? 1 : easeInOutCubic(clamp01((t - 0.2) / 1.4)));
+    bg.uGlowGain.value = pose.glow * (this.reducedMotion ? 1 : easeInOutCubic(clamp01(t / 2.2)));
     bg.uParallax.value.set(this.pointer.x, -this.pointer.y);
     const glass = this.glassMaterial.uniforms;
     glass.uTime.value = rt;
     glass.uEnvRotation.value = Math.sin(rt * 0.11) * 0.35 + this.pointer.x * 0.3;
     this.finish.uniforms.uTime.value = rt;
 
+    this.render(dt);
+  };
+
+  private render(dt: number) {
     const renderer = this.renderer;
     renderer.setRenderTarget(this.bgTarget);
     renderer.render(this.bgScene, this.camera);
+
+    // Note motion for reprojection, from unjittered matrices. The pose is computed unjittered above.
+    this.currMVP.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse).multiply(this.note.matrixWorld);
+    if (!this.renderedLastFrame) {
+      this.prevMVP.copy(this.currMVP);
+      this.taa.reset = true;
+    }
+    this.motionMaterial.uniforms.uCurrMVP.value.copy(this.currMVP);
+    this.motionMaterial.uniforms.uPrevMVP.value.copy(this.prevMVP);
+
+    // Sub-pixel jitter for everything that rasterizes the note; the backdrop stays on the pixel grid.
+    const jitter = JITTER[this.frameIndex++ % JITTER.length];
+    const { x: w, y: h } = this.bufferSize;
+    this.camera.setViewOffset(w, h, jitter.x, jitter.y, w, h);
+
     this.mainScene.background = null;
-    this.mainScene.overrideMaterial = this.backMaterial;
     renderer.setClearColor(0x000000, 0);
+    this.mainScene.overrideMaterial = this.backMaterial;
     renderer.setRenderTarget(this.backTarget);
+    renderer.render(this.mainScene, this.camera);
+    this.mainScene.overrideMaterial = this.motionMaterial;
+    renderer.setRenderTarget(this.motionTarget);
     renderer.render(this.mainScene, this.camera);
     renderer.setClearColor(0x000000, 1);
     this.mainScene.overrideMaterial = null;
     this.mainScene.background = this.bgTarget.texture;
     this.composer.render(dt);
-  };
+
+    this.camera.clearViewOffset();
+    this.prevMVP.copy(this.currMVP);
+    this.renderedLastFrame = true;
+  }
 }
