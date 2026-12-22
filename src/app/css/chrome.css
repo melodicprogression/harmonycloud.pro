@@ -1,0 +1,38 @@
+/* Polished metal that reflects whichever sky is in scope: sky, dark horizon, then cloud. */
+.bar-metal,
+.transport {
+  --dark: color-mix(in oklab, var(--zenith) 22%, #04060c);
+  background:
+    linear-gradient(90deg, rgb(4 6 14 / 0.42), rgb(4 6 14 / 0) 20%, rgb(255 255 255 / 0.85) 34%, rgb(255 255 255 / 0) 52%, rgb(4 6 14 / 0.24) 88%, rgb(255 255 255 / 0.5) 97%),
+    linear-gradient(var(--zenith), var(--mid) 26%, var(--horizon) 46%, var(--dark) 49%, var(--dark) 53%, var(--shade) 64%, var(--light) 80%, var(--shade));
+}
+
+.transport {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 22%, #fff, rgb(255 255 255 / 0) 34%),
+    linear-gradient(172deg, var(--zenith), var(--mid) 30%, var(--horizon) 47%, var(--dark) 49%, var(--dark) 58%, var(--shade) 66%, var(--light) 88%);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.55),
+    0 10px 24px -10px var(--dark);
+  transition: transform 0.35s var(--ease);
+}
+
+.transport:hover {
+  transform: scale(1.07);
+}
+
+.transport:active {
+  transform: scale(0.95);
+}
+
+.transport svg {
+  width: 26px;
+  fill: #fff;
+  filter: drop-shadow(0 0 1px var(--dark)) drop-shadow(0 1px 3px var(--dark));
+}

@@ -1,0 +1,291 @@
+.ground {
+  position: relative;
+  background: var(--page);
+}
+
+.ground > section + section {
+  margin-top: var(--rest);
+}
+
+.ground-first {
+  padding: 24svh 0 var(--rest);
+  background: linear-gradient(transparent, var(--page) 24svh);
+}
+
+.ground-last {
+  padding: clamp(40px, 6vh, 72px) 0 46svh;
+  background: linear-gradient(in oklab, var(--page) calc(100% - 40svh), rgb(243 245 250 / 0.72) calc(100% - 25svh), rgb(243 245 250 / 0.2) calc(100% - 9svh), rgb(243 245 250 / 0));
+}
+
+/* Vibraphone */
+
+.instrument h2 {
+  max-width: 15ch;
+}
+
+.bars {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: clamp(5px, 0.8vw, 14px);
+  height: clamp(300px, 46vh, 560px);
+  margin-top: clamp(28px, 5vh, 60px);
+}
+
+.bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  height: calc(100% - var(--i) * 3.4%);
+  font-size: clamp(0.8rem, 1.3vw, 1.3rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.bar-metal {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  border-radius: clamp(8px, 0.9vw, 16px);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.4),
+    0 26px 34px -22px var(--zenith);
+  transition: transform 0.45s var(--ease);
+}
+
+/* Where the cord passes through. */
+.bar-metal::before,
+.bar-metal::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 9px;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #05070e;
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.8);
+}
+
+.bar-metal::before { top: 9%; }
+.bar-metal::after { top: 91%; }
+
+.bar:hover .bar-metal {
+  transform: translateY(-8px);
+}
+
+.struck {
+  animation: struck 1.1s var(--ease);
+}
+
+@keyframes struck {
+  0% { transform: translateY(16px) scaleY(0.985); filter: brightness(1.5); }
+  30% { transform: translateY(-7px); }
+  60% { transform: translateY(3px); }
+}
+
+.instrument-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  min-height: 72px;
+  margin-top: clamp(28px, 5vh, 52px);
+}
+
+.instrument-foot > p {
+  max-width: 24rem;
+  color: var(--ink-soft);
+}
+
+/* App */
+
+.app ul {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(24px, 4.5vw, 80px);
+  margin-top: clamp(44px, 8vh, 96px);
+}
+
+.app li:nth-child(2) { margin-top: clamp(0px, 8vw, 128px); }
+.app li:nth-child(3) { margin-top: clamp(0px, 3vw, 48px); }
+
+.app h3 {
+  margin: 32px 0 10px;
+}
+
+.app li > p,
+.points p {
+  color: var(--ink-soft);
+}
+
+.phone {
+  padding: 2.6%;
+  border-radius: 15% / 7.2%;
+  background: conic-gradient(from 210deg, #fff, var(--shade) 9%, #171b28 17%, #cfd6e6 27%, #fff 38%, var(--mid) 52%, #10131d 60%, #e8ecf5 74%, var(--shade) 88%, #fff);
+  box-shadow: 0 50px 70px -40px color-mix(in oklab, var(--zenith) 70%, transparent);
+}
+
+.phone img {
+  width: 100%;
+  height: auto;
+  border-radius: 13% / 6.1%;
+  outline: 6px solid #05060a;
+  outline-offset: -1px;
+}
+
+/* A rounded opening onto the sky. Its shadow paints the page around it. */
+.window-band {
+  margin-block: -1px;
+  clip-path: inset(0 -100vmax);
+}
+
+.window {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 84svh;
+  min-height: 540px;
+  padding: clamp(24px, 3.4vw, 56px);
+  border-radius: clamp(24px, 3vw, 48px);
+  box-shadow: 0 0 0 100vmax var(--page);
+}
+
+.window h2 {
+  max-width: 8ch;
+  color: #fff;
+  font-size: min(9.4vw, 17svh);
+  line-height: 0.9;
+}
+
+.window p {
+  max-width: 24rem;
+  font-size: 1.125rem;
+  font-weight: 500;
+  line-height: 1.42;
+}
+
+.note-window {
+  --h: min(66svh, 50vw);
+  top: 47%;
+  left: 73%;
+}
+
+.points {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px clamp(24px, 4.5vw, 80px);
+}
+
+.points p {
+  max-width: 34rem;
+  margin-top: 12px;
+}
+
+/* Voices */
+
+.voices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(56px, 9vh, 110px) clamp(24px, 4.5vw, 80px);
+}
+
+.voices blockquote p {
+  font-size: clamp(1.15rem, 1.7vw, 1.5rem);
+  line-height: 1.38;
+  letter-spacing: -0.018em;
+}
+
+.voices figure:first-child {
+  grid-column: 1 / -1;
+}
+
+.voices figure:first-child p {
+  max-width: 26ch;
+  font-size: clamp(1.6rem, 4.3vw, 4.1rem);
+  font-weight: 500;
+  font-stretch: 112%;
+  line-height: 1.07;
+  letter-spacing: -0.042em;
+}
+
+.voices figcaption {
+  margin-top: 24px;
+  color: var(--ink-soft);
+}
+
+.voices cite {
+  display: block;
+  color: var(--ink);
+  font-style: normal;
+  font-weight: 600;
+}
+
+@media (max-width: 760px) {
+  /* The bars lie flat, longest at the top. */
+  .bars {
+    grid-template-columns: 1fr;
+    gap: 7px;
+    height: auto;
+  }
+
+  .bar {
+    flex-direction: row;
+    width: 100%;
+    height: 42px;
+    font-size: 1.05rem;
+  }
+
+  .bar-metal {
+    flex: none;
+    width: calc(76% - var(--i) * 3%);
+    height: 100%;
+  }
+
+  .bar-metal::before,
+  .bar-metal::after {
+    top: 50%;
+    width: 7px;
+  }
+
+  .bar-metal::before { left: 8%; }
+  .bar-metal::after { left: 92%; }
+
+  .bar:hover .bar-metal {
+    transform: none;
+  }
+
+  .instrument-foot {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .app ul {
+    grid-template-columns: 1fr;
+    gap: 72px;
+  }
+
+  .app li:nth-child(n) {
+    margin-top: 0;
+  }
+
+  .phone {
+    width: 78%;
+  }
+
+  .points,
+  .voices {
+    grid-template-columns: 1fr;
+  }
+
+  .window h2 {
+    font-size: 14vw;
+  }
+
+  .note-window {
+    --h: min(46svh, 96vw);
+    top: 52%;
+    left: 60%;
+  }
+}
