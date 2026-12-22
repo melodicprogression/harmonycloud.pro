@@ -1,94 +1,115 @@
-import Link from "next/link";
-import { Logo, EmailSignup, FadeIn } from "./components";
 import Image from "next/image";
-import { features, testimonials } from "@/lib/content";
+import { features, testimonials, values } from "@/lib/content";
+import {
+  AppStoreBadge,
+  ChordReadout,
+  EmailSignup,
+  NoteButton,
+  SiteFooter,
+  SkyStage,
+  VibraphoneBars,
+} from "./components";
 
 export default function Home() {
   return (
-    <>
-      <main className="content">
-        <div className="header">
-          <span className="white">Harmony</span>
-          <span className="blue"> Cloud</span>
-        </div>
-        <Logo />
+    <main>
+      <SkyStage />
 
-        <FadeIn>
-          <section className="hero">
-            <h1 className="tagline">Don&apos;t practice in silence.</h1>
-            <p className="hero-description">
-              Most ear training feels dead with boring, rote exercises. <strong>Harmony Cloud</strong> puts another musician in the room with you, bringing life to your practice sessions.
+      <section className="hero" data-sky="hero">
+        <h1 className="wordmark">
+          <span data-wordmark>Harmony</span> <span data-wordmark>Cloud</span>
+        </h1>
+        <NoteButton place="hero" />
+        <div className="shore">
+          <ChordReadout hint="Strike the note" />
+          <div className="pitch">
+            <p>
+              Pick your chords, set the tempo, sound, and key, and let our human-crafted algorithm write unending,
+              musical progressions.
             </p>
-            <p className="hero-cta">Never mechanical, always surprising.</p>
-          </section>
-        </FadeIn>
+            <AppStoreBadge />
+          </div>
+        </div>
+      </section>
 
-        <FadeIn>
-          <Link
-            href="https://apps.apple.com/us/app/harmony-cloud-pro/id6748590924"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="app-store-badge"
-            aria-label="Download on the App Store"
-          >
-            <Image src="/appstore.png" alt="Download on the App Store" width={180} height={60} priority />
-          </Link>
-        </FadeIn>
+      <div className="ground ground-first">
+        <section className="wrap instrument">
+          <h2>The chords you choose, woven into real music.</h2>
+          <VibraphoneBars />
+          <div className="instrument-foot">
+            <ChordReadout hint="Strike a bar" />
+            <p>
+              Each chord leads to one of a few others, so the path changes every time. These are twelve. The app has
+              hundreds.
+            </p>
+          </div>
+        </section>
 
-        <FadeIn>
-          <section className="feature-grid">
+        <section className="wrap app">
+          <h2>Every session, shaped to your ears.</h2>
+          <ul>
             {features.map((feature) => (
-              <div key={feature.title} className="feature-card">
-                <span className="feature-icon">{feature.icon}</span>
+              <li key={feature.title}>
+                <div className="phone">
+                  <Image src={feature.screen} alt={feature.alt} width={828} height={1792} sizes="(max-width: 760px) 78vw, 28vw" />
+                </div>
                 <h3>{feature.title}</h3>
                 <p>{feature.description}</p>
-              </div>
+              </li>
             ))}
-          </section>
-        </FadeIn>
+          </ul>
+        </section>
 
-        <FadeIn>
-          <section className="value-props">
-            <h2 className="value-heading">
-              Like having a piano player<br />
-              <span className="highlight">in the practice room</span>
-            </h2>
-            <div className="value-grid">
-              <div className="value-item">
-                <strong>Real music, without AI.</strong>
-                <span> Our proprietary, human-crafted algorithm creates chord progressions that breathe and flow like live music—never mechanical, always surprising.</span>
-              </div>
-              <div className="value-item">
-                <strong>Built by musicians, for musicians.</strong>
-                <span> Stefon Harris didn&apos;t just lend his name. He poured decades of performance and teaching wisdom into every note.</span>
-              </div>
-              <div className="value-item">
-                <strong>Learn harmony by feeling it.</strong>
-                <span> Skip the theory homework. Jump straight into the emotional heart of music and let your ears guide you.</span>
-              </div>
+      </div>
+
+      <section className="wrap window-band">
+        <div className="window" data-sky="window">
+          <h2>Real music, without AI.</h2>
+          <NoteButton place="window" />
+          <p>
+            A proprietary, human-crafted algorithm stitches your chosen chords into unending progressions that are
+            unpredictable, yet musical.
+          </p>
+        </div>
+      </section>
+
+      <div className="ground ground-last">
+        <section className="wrap points">
+          {values.map((value) => (
+            <div key={value.title}>
+              <h3>{value.title}</h3>
+              <p>{value.description}</p>
             </div>
-          </section>
-        </FadeIn>
+          ))}
+        </section>
 
-        <FadeIn>
-          <section className="testimonials">
-            <h2>What Musicians Are Saying</h2>
-            <div className="testimonial-grid">
-              {testimonials.map((testimonial, index) => (
-                <blockquote key={index} className="testimonial-card">
-                  <p>&ldquo;{testimonial.quote}&rdquo;</p>
-                  <footer>
-                    <cite>{testimonial.author}</cite>
-                    <span>{testimonial.title}</span>
-                  </footer>
-                </blockquote>
-              ))}
-            </div>
-          </section>
-        </FadeIn>
-      </main>
+        <section className="wrap voices" aria-label="What musicians say">
+          {testimonials.map((voice) => (
+            <figure key={voice.author}>
+              <blockquote>
+                <p>“{voice.quote}”</p>
+              </blockquote>
+              <figcaption>
+                <cite>{voice.author}</cite>
+                {voice.title}
+              </figcaption>
+            </figure>
+          ))}
+        </section>
+      </div>
 
-      <EmailSignup />
-    </>
+      <section className="finale" data-sky="finale">
+        <h2>Don’t practice in silence.</h2>
+        <NoteButton place="finale" />
+        <div className="shore">
+          <div className="pitch">
+            <p>Free to download for iPhone, iPad, Apple silicon Macs, and Apple Vision Pro.</p>
+            <AppStoreBadge />
+          </div>
+          <EmailSignup />
+        </div>
+        <SiteFooter />
+      </section>
+    </main>
   );
 }

@@ -1,6 +1,9 @@
-export { Arrow } from "./Arrow";
+export { AppStoreBadge } from "./AppStoreBadge";
+export { ChordName } from "./ChordName";
+export { ChordReadout } from "./ChordReadout";
 export { EmailSignup } from "./EmailSignup";
-export { FadeIn } from "./FadeIn";
-export { SubmitButton } from "./SubmitButton";
-export { Header } from "./Header";
-export { Logo } from "./Logo";
+export { NoteButton } from "./NoteButton";
+export { SiteFooter } from "./SiteFooter";
+export { SiteNav } from "./SiteNav";
+export { SkyStage } from "./SkyStage";
+export { VibraphoneBars } from "./VibraphoneBars";

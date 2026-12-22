@@ -1,0 +1,189 @@
+.sky {
+  position: fixed;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 100lvh;
+  background: linear-gradient(var(--zenith), var(--mid) 34%, var(--horizon) 54%, var(--light) 68%);
+}
+
+.sky canvas {
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.9s;
+}
+
+[data-stage="ready"] .sky canvas {
+  opacity: 1;
+}
+
+.hero {
+  position: relative;
+  height: 100svh;
+  min-height: 560px;
+}
+
+/* The stage redraws these letters inside the clouds, then the page's own copy steps aside. */
+.wordmark {
+  --size: min(15.4vw, 29svh);
+  padding: calc(74px + 1svh) var(--gutter) 0;
+  color: #fff;
+  font-size: var(--size);
+  line-height: 0.87;
+  letter-spacing: -0.045em;
+}
+
+.wordmark span {
+  display: block;
+  width: fit-content;
+  margin-left: -0.05em;
+}
+
+.wordmark span + span {
+  margin-left: auto;
+}
+
+[data-stage="ready"] .wordmark {
+  color: transparent;
+}
+
+.note {
+  position: absolute;
+  height: var(--h);
+  aspect-ratio: 0.78;
+  transform: translate(-50%, -50%);
+  border-radius: 40%;
+  touch-action: manipulation;
+}
+
+[data-stage="failed"] .note {
+  background: url("/brand/note.webp") center / contain no-repeat;
+}
+
+.note-hero {
+  --h: min(76svh, 78vw);
+  top: 50%;
+  left: 39.5%;
+}
+
+.shore {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 32px;
+  padding: 0 var(--gutter) clamp(22px, 4.4svh, 44px);
+}
+
+.pitch {
+  display: grid;
+  gap: 20px;
+  max-width: 25rem;
+  font-size: 1.125rem;
+  font-weight: 500;
+  line-height: 1.42;
+  letter-spacing: -0.012em;
+}
+
+.readout {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+
+.hint {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.hint span {
+  display: block;
+  font-size: 1rem;
+  font-weight: 450;
+  letter-spacing: -0.005em;
+}
+
+.trail {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55em;
+  font-size: 1.35rem;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+
+.trail li {
+  animation: slide 0.7s var(--ease);
+}
+
+.trail li:nth-child(2) { opacity: 0.72; }
+.trail li:nth-child(3) { opacity: 0.5; }
+.trail li:nth-child(4) { opacity: 0.32; }
+
+.trail li:first-child {
+  font-size: 2.6em;
+  font-stretch: 112%;
+  font-weight: 600;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  animation-name: arrive;
+}
+
+@keyframes arrive {
+  from { opacity: 0; transform: translateY(0.35em); }
+}
+
+@keyframes slide {
+  from { transform: translateX(-1.6em); }
+}
+
+@media (max-width: 760px) {
+  .wordmark {
+    --size: 19.6vw;
+    padding-top: 84px;
+  }
+
+  .note-hero {
+    --h: min(49svh, 104vw);
+    top: 48.5%;
+    left: 47%;
+  }
+
+  .shore {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 20px;
+  }
+
+  .hero .shore {
+    flex-direction: column-reverse;
+  }
+
+  .pitch {
+    gap: 16px;
+    max-width: 30rem;
+    font-size: 1rem;
+  }
+
+  .transport {
+    width: 54px;
+    height: 54px;
+  }
+
+  .trail {
+    font-size: 1.1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
